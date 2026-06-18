@@ -24,7 +24,7 @@ function scrape(page, callback) {
       const url = screeningEl.href;
       const description = screeningEl.querySelector("div.whitespace-pre-wrap.mt-2")?.innerText;
       const runtime = scrapeRuntime(screeningEl) || 90;
-      const dtcol = screeningEl.querySelector("div.font-mono.text-xs.text-gray-500.mt-4.leading-tight").querySelectorAll("div");
+      const dtcol = screeningEl.querySelectorAll("div.md\\:col-span-2.mt-4.md\\:mt-0 > div.font-mono.text-xs.text-gray-500.leading-tight > div");
       const [_date, dom, month] = dtcol[0].textContent.match(/\w+ (\d+)\/(\d+)/);
       const [_time, h, m, am] = dtcol[2].textContent.match(/Film (\d+)(?:[:\.](\d+))?(am|pm)/);
       const soldOut = Array.from(dtcol).some(el => el.textContent.match(/Sold Out/));
@@ -55,6 +55,16 @@ async function main() {
       navigation: {
         disableChildPageNavigation: true,
         disableChildFrameNavigation: true,
+      },
+      fetch: {
+        interceptor: {
+          // Strip out inline links because sometimes there are links within the show listings,
+          // but those entire blocks are already links. And happy-dom gets unhappy about nested links.
+          afterAsyncResponse: async ({ request, response, window }) => {
+            const html = await response.text();
+            return new window.Response(html.replaceAll(/<a(\s+\w+="[^"]*")*>([^<]*)<\/a>/g, match => match[2]));
+          }
+        }
       }
     }
   });
@@ -81,6 +91,9 @@ async function main() {
       }
     });
   });
+
+  if (calendar.length() == 0)
+    throw new Error("Calendar was empty");
 
   const dest = process.argv[2] || "out.ics";
   fs.writeFile(dest, calendar.toString(), error => {
